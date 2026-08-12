@@ -140,3 +140,52 @@ existing experiments without re-running.
 - **Same-surface rule enforced end-to-end**: a run's "Δ vs best" is only
   computed/colored against the best run with the same dataset fingerprint +
   seed + sample size; the site refuses to compare across surfaces.
+
+
+## 8. Subtype metrics (`run_subtype_eval.py`)
+
+| Tracker | Definition |
+|---|---|
+| `exact_match` | share of rows where doc_type == `contract` |
+| `subtype_accuracy` | share of rows whose normalized subtype exactly equals the CUAD ground-truth folder |
+| `subtype_accuracy_equiv` | strict OR a defensible equivalent family (`SUBTYPE_EQUIVALENCES`: reseller↔distributor, maintenance↔license, development↔license, affiliate↔joint_venture) |
+| `confidence` | mean model-reported confidence |
+| `failure_insights` | `mode_counts` + per-failed-row `{expected, predicted, mode, equiv_recovered, reasoning}`; modes: `function_over_form`, `other_fallback`, `equivalent_family`, `family_confusion` |
+| `per_subtype` | per-family accuracy / equiv / counts |
+| `confusion_matrix` | expected x predicted counts |
+| `subtype_accuracy_ci` / `exact_match_ci` | bootstrap 95% CIs over the per-document flags |
+
+## 9. Judge calibration (`--judge`, `run_extraction_eval.py`)
+
+Every ambiguous-band row the judge reviews is persisted to
+`data/judgments/<experiment>.jsonl` (`kind: calibration`) and aggregated into
+`scores.judge_calibration`:
+
+- `n_judged` / `n_scored` — rows reviewed / rows with a scored verdict;
+- `agree_rate` — deterministic strong (≥ 0.85) & judge `accurate`, or
+  deterministic weak (≤ 0.5) & judge `inaccurate`, over scored rows;
+- `judge_strict` / `judge_lenient` — deterministic strong but judge
+  `inaccurate` (strict) / deterministic weak but judge `accurate` (lenient) —
+  a systematic lean means trusting the judge more broadly needs calibration.
+
+## 10. Chained error-propagation ablation (`--handoff-scope ground_truth`)
+
+`scores.ablation` on the SAME documents compares the specialist under the
+predicted-subtype handoff vs the ground-truth-subtype handoff:
+
+- `predicted_handoff_overall` / `ground_truth_handoff_overall` — extractor
+  scores with each cue;
+- `sorter_loss_pp` — the gap: sorter routing error, isolated from specialist
+  error (same model, prompt, and documents — only the cue differs).
+
+## 11. Cost scoring (every run)
+
+OpenRouter usage payloads carry no cost, so every run is cost-scored
+deterministically from its recorded prompt/completion token counts × verified
+per-model prices (`src/cost_models.py`): qwen $0.03/$0.13 per 1M (in/out),
+deepseek-v4-flash $0.05/$0.25, deepseek-v4-pro $0.435/$0.87 (unknown models
+resolve by prefix or honestly report None). `tokens_summary(model=)` stamps
+`cost_estimated_usd` on every record; historical records were backfilled
+(`scripts/backfill_cost_estimates.py`, documented one-time append-only
+exception). The site shows billed OpenRouter totals when the activity CSV is
+ingested, and the estimate otherwise — never a fabricated number.
